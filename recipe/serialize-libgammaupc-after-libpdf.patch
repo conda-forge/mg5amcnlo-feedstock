@@ -1,0 +1,58 @@
+From fdf0c9f29ff12c147da723d495fb527f9722f1da Mon Sep 17 00:00:00 2001
+From: Matthew Feickert <matthew.feickert@cern.ch>
+Date: Thu, 10 Dec 2026 12:53:51 -0700
+Subject: [PATCH] FIX: Serialize libgammaUPC after libpdf in Source makefile
+
+* The Source/makefile generated from the madevent and madweight templates
+  lists libpdf and libgammaUPC as independent targets of 'all', and
+  MG5aMC compiles it with 'make -j<nb_core>'. The libpdf rule runs
+  'cd PDF; make', whose 'all' target first deletes ../../lib/libgammaUPC.a
+  and then runs 'cd ./gammaUPC; make -f makefile_dummy'. The libgammaUPC
+  rule runs the same sub-make in PDF/gammaUPC. Under parallel make the two
+  sub-makes compile gammaUPC_dummy.o and run 'ar cru' and 'ranlib' on the
+  same files at the same time, so 'ar' can archive a partially written
+  object. The result is an archive without a symbol index and the link
+  error:
+    ../../lib//libgammaUPC.a: error adding symbols: archive has no index;
+    run ranlib to add one
+* Make the libgammaUPC target depend on the libpdf target so that the two
+  sub-makes never run concurrently.
+   - c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/15
+---
+ madgraph/iolibs/template_files/madevent_makefile_source  | 4 ++--
+ madgraph/iolibs/template_files/madweight_makefile_source | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/madgraph/iolibs/template_files/madevent_makefile_source b/madgraph/iolibs/template_files/madevent_makefile_source
+index c2247c8..ccc632c 100644
+--- a/madgraph/iolibs/template_files/madevent_makefile_source
++++ b/madgraph/iolibs/template_files/madevent_makefile_source
+@@ -43,10 +43,10 @@ $(LIBDIR)libdhelas.$(libext): DHELAS
+ $(LIBDIR)libpdf.$(libext): PDF make_opts
+ 	cd PDF; make; cd ..
+ ifneq (,$(filter edff chff, $(pdlabel1) $(pdlabel2)))
+-$(LIBDIR)libgammaUPC.$(libext): PDF/gammaUPC
++$(LIBDIR)libgammaUPC.$(libext): PDF/gammaUPC $(LIBDIR)libpdf.$(libext)
+ 	cd PDF/gammaUPC; make ; cd ../../
+ else
+-$(LIBDIR)libgammaUPC.$(libext): PDF/gammaUPC
++$(LIBDIR)libgammaUPC.$(libext): PDF/gammaUPC $(LIBDIR)libpdf.$(libext)
+ 				cd PDF/gammaUPC; make -f makefile_dummy; cd ../../
+ endif	
+ $(LIBDIR)libcernlib.$(libext): CERNLIB
+diff --git a/madgraph/iolibs/template_files/madweight_makefile_source b/madgraph/iolibs/template_files/madweight_makefile_source
+index 8eb2e98..cb7957e 100644
+--- a/madgraph/iolibs/template_files/madweight_makefile_source
++++ b/madgraph/iolibs/template_files/madweight_makefile_source
+@@ -42,7 +42,7 @@ $(LIBDIR)libdhelas.$(libext): DHELAS
+ 	cd DHELAS; make; cd ..
+ $(LIBDIR)libpdf.$(libext): PDF
+ 	cd PDF; make; cd ..
+-$(LIBDIR)libgammaUPC.$(libext): PDF/gammaUPC
++$(LIBDIR)libgammaUPC.$(libext): PDF/gammaUPC $(LIBDIR)libpdf.$(libext)
+ 	cd PDF/gammaUPC; make; cd ../../	
+ $(LIBDIR)libcernlib.$(libext): CERNLIB
+ 	cd CERNLIB; make; cd ..	
+-- 
+2.56.1
+
