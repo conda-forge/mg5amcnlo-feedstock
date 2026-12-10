@@ -265,6 +265,10 @@ tests:
         - tutorial.mg5
         - tutorial_pythia8.mg5
         - tutorial_amc-at-nlo.mg5
+    requirements:
+      run:
+        # Use the same grep on all platforms instead of the system one
+        - grep
     script:
       - echo -e "\n# Checking mg5_configuration.txt"
       - cat $PREFIX/MG5_aMC/input/mg5_configuration.txt
@@ -293,7 +297,8 @@ tests:
       # the Pythia8 shower wrote its output
       - test -s MY_FIRST_PYTHIA8_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
 
-      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/3
+      # Check NLO event generation, which needs the packaged loop reduction
+      # tools, and the HERWIG6 shower of the NLO events
       - if: build_platform == target_platform
         then:
           - lhapdf install NNPDF23_nlo_as_0119_qed &> download_log.txt
