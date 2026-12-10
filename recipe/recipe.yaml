@@ -184,8 +184,9 @@ requirements:
     - iregi-static 1.1.0.*
     - qcdloop-fortran-static
     # HEPTools
-    # mg5amcnlo v3.5.7 requires ninja-hep-ph v1.1
-    - ninja-hep-ph-static 1.1.*
+    # mg5amcnlo v3.5.7 works with ninja-hep-ph v1.1 and v1.2
+    # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/10
+    - ninja-hep-ph-static 1.*
     - collier-static
     - hepmc2
     - hepmc3
@@ -216,8 +217,9 @@ requirements:
     - qcdloop-fortran-static
     - libtirpc  # Needed for XDR library symbols used by StdHEP for NLO
     # HEPTools
-    # mg5amcnlo v3.5.7 requires ninja-hep-ph v1.1
-    - ninja-hep-ph-static 1.1.*
+    # mg5amcnlo v3.5.7 works with ninja-hep-ph v1.1 and v1.2
+    # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/10
+    - ninja-hep-ph-static 1.*
     - collier-static
     - mg5amcnlo-pythia8-interface
     - hepmc2
