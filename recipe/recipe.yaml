@@ -18,6 +18,8 @@ source:
       - add-libtirpc-to-nlo-extralibs-for-xdr.patch
       # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/15
       - serialize-libgammaupc-after-libpdf.patch
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/3
+      - link-libcxx-for-mcatnlo-on-macos.patch
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
@@ -300,6 +302,7 @@ tests:
           - ls -lhtra
           - test ! -f ME5_debug
           - test -s MY_FIRST_AMCATNLO_RUN/Events/run_01/events.lhe.gz
+          - test -s MY_FIRST_AMCATNLO_RUN/Events/run_01/events_HERWIG6_0.hep.gz
           # Check that the packaged loop reduction tools are found rather
           # than offered for installation. Use 'if' as 'set -e' ignores the
           # status of a command negated with '!'.
