@@ -194,6 +194,10 @@ requirements:
     # mg5amcnlo is a code generator and so requires a build system at runtime
     - cxx-compiler
     - fortran-compiler
+    # The vendored CutTools is compiled at build time, and mg5_aMC refuses to
+    # use it with a different gfortran version. Fortran module files of the
+    # packaged loop libraries also can't be read by an older gfortran.
+    - gfortran_${{ target_platform }} ${{ fortran_compiler_version }}.*
     - make
     - tar
     - wget  # for import_model_from_db in models/import_ufo.py
