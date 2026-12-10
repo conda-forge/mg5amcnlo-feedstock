@@ -20,6 +20,7 @@ source:
       - serialize-libgammaupc-after-libpdf.patch
       # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/3
       - link-libcxx-for-mcatnlo-on-macos.patch
+      - link-cxx-runtime-when-ldflags-is-set.patch
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
@@ -271,6 +272,7 @@ tests:
         - tutorial.mg5
         - tutorial_pythia8.mg5
         - tutorial_amc-at-nlo.mg5
+        - standalone_loop.mg5
     requirements:
       run:
         # Use the same grep on all platforms instead of the system one
@@ -302,6 +304,17 @@ tests:
       # mg5_aMC exits with status 0 even if the shower fails, so check that
       # the Pythia8 shower wrote its output
       - test -s MY_FIRST_PYTHIA8_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
+
+      # Check that a standalone MadLoop output, which links the C++ Ninja
+      # library, compiles, and that its virtual for e+ e- > u u~ matches the
+      # analytic finite part C_F (pi^2 - 8) in units of Born * alpha_s / 2pi
+      - echo -e "\n# Running standalone_loop.mg5"
+      - mg5_aMC ./standalone_loop.mg5
+      - make -C MY_STANDALONE_LOOP/SubProcesses/P0_epem_uux check
+      - (cd MY_STANDALONE_LOOP/SubProcesses/P0_epem_uux && ./check) > standalone_loop_log.txt
+      - cat standalone_loop_log.txt
+      - grep -q "Ninja - version" standalone_loop_log.txt
+      - python -c "import math; fin = float(next(line.split()[1] for line in open('MY_STANDALONE_LOOP/SubProcesses/P0_epem_uux/result.dat') if line.startswith('FIN'))); expected = 4 / 3 * (math.pi**2 - 8); assert math.isclose(fin, expected, rel_tol=1e-8), (fin, expected)"
 
       # Check NLO event generation, which needs the packaged loop reduction
       # tools, and the HERWIG6 shower of the NLO events
