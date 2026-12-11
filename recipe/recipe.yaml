@@ -29,7 +29,7 @@ source:
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 9
+  number: 10
   skip: match(python, "<3.7") or match(python, ">3.11") or win
   script:
     # Remove unnecessary files
@@ -205,6 +205,13 @@ requirements:
     # packaged loop libraries also can't be read by an older gfortran.
     - gfortran_${{ target_platform }} ${{ fortran_compiler_version }}.*
     - make
+    # MG5aMC's makefile templates call ar and ranlib by their bare names, but
+    # the compilers only provide target-prefixed ones. binutils provides the
+    # unprefixed names, so that systems without binutils of their own work.
+    # On macOS, the compilers pull in cctools, which provides them already;
+    # binutils there is GNU binutils and would overwrite cctools' files.
+    - if: linux
+      then: binutils
     - tar
     - wget  # for import_model_from_db in models/import_ufo.py
     - curl  # for import_model_from_db in models/import_ufo.py
@@ -289,6 +296,11 @@ tests:
         # Use the same grep on all platforms instead of the system one
         - grep
     script:
+      # The CI machines have ar and ranlib of their own (binutils on Linux,
+      # Xcode on macOS), so check that the ones MG5aMC's makefiles call by
+      # their bare names come from the environment
+      - test "$(command -v ar)" = "$PREFIX/bin/ar"
+      - test "$(command -v ranlib)" = "$PREFIX/bin/ranlib"
       - echo -e "\n# Checking mg5_configuration.txt"
       - cat $PREFIX/MG5_aMC/input/mg5_configuration.txt
 
