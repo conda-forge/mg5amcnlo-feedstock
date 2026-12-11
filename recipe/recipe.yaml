@@ -29,9 +29,8 @@ source:
       - use-f2py-meson-backend.patch
 
 build:
-  # FIXME: mg5amcnlo doesn't support Python 3.12 yet
   number: 0
-  skip: match(python, "<3.7") or match(python, ">3.11") or win
+  skip: win
   script:
     # Remove unnecessary files
     - rm -r source/tests
