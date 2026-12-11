@@ -1,0 +1,76 @@
+From 5ba277371b7432c51450970714fdd6e8a4683098 Mon Sep 17 00:00:00 2001
+From: Matthew Feickert <matthew.feickert@cern.ch>
+Date: Thu, 10 Dec 2026 19:10:28 -0700
+Subject: [PATCH] FIX: Pass include paths and absolute library paths to f2py
+
+* Backport of the change to the f2py makefile templates in MG5aMC v3.5.8.
+* The meson backend of f2py compiles in a separate build directory, so the
+  generated matrix elements fail to find their include files (such as
+  'coupl.inc') and the relative library paths are wrong:
+    Fatal Error: Cannot open included file 'coupl.inc'
+* Pass the directory of the makefile with '--include-paths' and use
+  absolute paths for the libraries.
+---
+ madgraph/iolibs/template_files/makefile_sa_f2py | 12 +++++++-----
+ madgraph/iolibs/template_files/makefile_sa_f_sp |  7 ++++---
+ 2 files changed, 11 insertions(+), 8 deletions(-)
+
+diff --git a/madgraph/iolibs/template_files/makefile_sa_f2py b/madgraph/iolibs/template_files/makefile_sa_f2py
+index a5d566d..42d0065 100644
+--- a/madgraph/iolibs/template_files/makefile_sa_f2py
++++ b/madgraph/iolibs/template_files/makefile_sa_f2py
+@@ -1,9 +1,10 @@
+ include ../Source/make_opts
+ SHELL = /bin/bash
+-LIBDIR = ../lib/
++HERE := $(dir $(abspath $(firstword $(MAKEFILE_LIST))))
++LIBDIR = $(HERE)/../lib/
+ PROG   = check
+-LINKLIBS_ME =  -L../lib/ -ldhelas -lmodel
+-LINKLIBS_ALL =  -L../lib/ -lmatrix -ldhelas -lmodel
++LINKLIBS_ME =  -L$(LIBDIR) -ldhelas -lmodel
++LINKLIBS_ALL =  -L$(LIBDIR) -lmatrix -ldhelas -lmodel
+ LIBS = $(LIBDIR)libdhelas.$(libext) $(LIBDIR)libmodel.$(libext)
+ PROCESS=  allmatrix.o
+ LIBRARY = libmatrix.a
+@@ -14,10 +15,11 @@ ifeq ($(origin MENUM),undefined)
+ endif
+ 
+ %$(MENUM)py.so: %/matrix.f
+-	$(F2PY) --f77exec=$(FC) $(LINKLIBS_ME) -c $^ -m $(patsubst %/matrix.f,%$(MENUM)py,$^)
++	$(F2PY) --f77exec=$(FC) $(LINKLIBS_ME) -c $^ -m $(patsubst %/matrix.f,%$(MENUM)py,$^) --include-paths=$(HERE)/$(patsubst %/matrix.f,%,$^)
++	
+ 	
+ all_matrix$(MENUM)py.so: $(LIBDIR)/$(LIBRARY) all_matrix.f
+-	$(F2PY) --f77exec=$(FC) $(LINKLIBS_ALL) -c all_matrix.f -m all_matrix$(MENUM)py
++	$(F2PY) --f77exec=$(FC) $(LINKLIBS_ALL) -c all_matrix.f -m all_matrix$(MENUM)py --include-paths=$(HERE)
+ 
+     
+ allmatrix$(MENUM)py.so: $(patsubst %/matrix.f,%$(MENUM)py.so,$(wildcard */matrix.f)) all_matrix$(MENUM)py.so
+diff --git a/madgraph/iolibs/template_files/makefile_sa_f_sp b/madgraph/iolibs/template_files/makefile_sa_f_sp
+index 212fdea..abeafe3 100644
+--- a/madgraph/iolibs/template_files/makefile_sa_f_sp
++++ b/madgraph/iolibs/template_files/makefile_sa_f_sp
+@@ -1,9 +1,10 @@
+ include ../../Source/make_opts
+ SHELL = /bin/bash
+-LIBDIR = ../../lib/
++HERE := $(dir $(abspath $(firstword $(MAKEFILE_LIST))))
++LIBDIR = $(HERE)/../../lib/
+ PROG   = check
+ PROG_SPLITORDERS = check_sa_born_splitOrders
+-LINKLIBS =  -L../../lib/ -ldhelas -lmodel
++LINKLIBS =  -L$(LIBDIR) -ldhelas -lmodel
+ LIBS = $(LIBDIR)libdhelas.$(libext) $(LIBDIR)libmodel.$(libext)
+ PROCESS=  matrix.o
+ CHECK_SA=  check_sa.o
+@@ -24,4 +25,4 @@ endif
+ 
+ matrix$(MENUM)py.so: matrix.f makefile $(LIBS)
+ 	touch __init__.py
+-	$(F2PY) $(LINKLIBS) -c  matrix.f -m matrix$(MENUM)py --f77exec=$(FC)
+\ No newline at end of file
++	$(F2PY) $(LINKLIBS) -c  matrix.f -m matrix$(MENUM)py --f77exec=$(FC) --include-paths=$(HERE)
+-- 
+2.56.1
+

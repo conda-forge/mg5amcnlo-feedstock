@@ -1,0 +1,13 @@
+set crash_on_error True
+
+generate p p > e+ e-
+
+output MY_FIRST_REWEIGHT_RUN
+
+launch MY_FIRST_REWEIGHT_RUN
+reweight=ON
+done
+set nevents 500
+set iseed 42
+./reweight_card.dat
+done
