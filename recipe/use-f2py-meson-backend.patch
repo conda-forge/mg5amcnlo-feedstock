@@ -1,0 +1,49 @@
+From e3d22e5a1f08ed4de2042b17ca255e980f4bd006 Mon Sep 17 00:00:00 2001
+From: Matthew Feickert <matthew.feickert@cern.ch>
+Date: Thu, 10 Dec 2026 18:44:35 -0700
+Subject: [PATCH] FIX: Use the meson backend of f2py on all Python versions
+
+* Reweighting compiles matrix elements into Python modules with f2py. On
+  Python 3.11 f2py defaults to the numpy.distutils backend, which fails with
+  current setuptools:
+    TypeError: Compiler.__init__() takes from 1 to 3 positional arguments
+    but 4 were given
+  On Python 3.12+ numpy.distutils is not available and f2py already uses
+  the meson backend.
+* Pass '--backend meson' in the default F2PY of the LO and NLO make_opts
+  templates, so that every Python version uses the same backend. F2PY set
+  in the environment still takes precedence.
+---
+ Template/LO/Source/.make_opts     | 2 +-
+ Template/NLO/Source/make_opts.inc | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/Template/LO/Source/.make_opts b/Template/LO/Source/.make_opts
+index 39e2590..517286d 100644
+--- a/Template/LO/Source/.make_opts
++++ b/Template/LO/Source/.make_opts
+@@ -43,7 +43,7 @@ ifeq ($(origin FC),default)
+ FC=$(DEFAULT_F_COMPILER)
+ endif
+ ifeq ($(origin F2PY), undefined)
+-F2PY=$(DEFAULT_F2PY_COMPILER)
++F2PY=$(DEFAULT_F2PY_COMPILER) --backend meson
+ endif
+ 
+ # Increase the number of allowed charcters in a Fortran line
+diff --git a/Template/NLO/Source/make_opts.inc b/Template/NLO/Source/make_opts.inc
+index 32e9043..ad0e53d 100644
+--- a/Template/NLO/Source/make_opts.inc
++++ b/Template/NLO/Source/make_opts.inc
+@@ -47,7 +47,7 @@ ifeq ($(origin FC),default)
+ endif
+ # Set F2PY unless it's defined by an environment variable
+ ifeq ($(origin F2PY),undefined)
+-  F2PY=$(DEFAULT_F2PY_COMPILER)
++  F2PY=$(DEFAULT_F2PY_COMPILER) --backend meson
+ endif
+ 
+ UNAME := $(shell uname -s)
+-- 
+2.56.1
+

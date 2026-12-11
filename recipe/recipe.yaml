@@ -21,10 +21,15 @@ source:
       # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/3
       - link-libcxx-for-mcatnlo-on-macos.patch
       - link-cxx-runtime-when-ldflags-is-set.patch
+      # Reweighting compiles matrix elements with f2py, whose default
+      # numpy.distutils backend on Python 3.11 fails with setuptools >=60.
+      # The meson backend needs the include paths that MG5aMC v3.5.8 adds.
+      - backport-f2py-include-paths.patch
+      - use-f2py-meson-backend.patch
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 8
+  number: 9
   skip: match(python, "<3.7") or match(python, ">3.11") or win
   script:
     # Remove unnecessary files
@@ -207,6 +212,10 @@ requirements:
     - python
     - six
     - numpy
+    # f2py's meson backend, used to compile matrix elements for reweighting,
+    # needs meson and the ninja build tool (not ninja-hep-ph)
+    - meson
+    - ninja
     # input/mg5_configuration.txt points at $PREFIX/bin/fastjet-config, used to compile generated code
     - fastjet-cxx-devel
     - fastjet-contrib
@@ -273,6 +282,8 @@ tests:
         - tutorial_pythia8.mg5
         - tutorial_amc-at-nlo.mg5
         - standalone_loop.mg5
+        - tutorial_reweight.mg5
+        - reweight_card.dat
     requirements:
       run:
         # Use the same grep on all platforms instead of the system one
@@ -304,6 +315,15 @@ tests:
       # mg5_aMC exits with status 0 even if the shower fails, so check that
       # the Pythia8 shower wrote its output
       - test -s MY_FIRST_PYTHIA8_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
+
+      # Check that reweighting, which compiles the matrix elements with f2py,
+      # writes a weight for the new mass to every event. Read stdin from
+      # /dev/null, as the reweight step otherwise waits at a prompt to edit
+      # the param_card.
+      - echo -e "\n# Running tutorial_reweight.mg5"
+      - mg5_aMC ./tutorial_reweight.mg5 < /dev/null
+      - test ! -f ME5_debug
+      - test "$(gzip -dc MY_FIRST_REWEIGHT_RUN/Events/run_01/unweighted_events.lhe.gz | grep -c "<wgt id='mz92'>")" -eq 500
 
       # Check that a standalone MadLoop output, which links the C++ Ninja
       # library, compiles, and that its virtual for e+ e- > u u~ matches the
