@@ -2,15 +2,18 @@ schema_version: 1
 
 context:
   name: mg5amcnlo
-  version: "3.5.7"
+  version: "3.5.8"
 
 package:
   name: ${{ name }}
   version: ${{ version }}
 
 source:
-  - url: https://github.com/hep-packaging-coordination/mg5amcnlo-release-mirror/releases/download/${{ version }}/MG5_aMC_v${{ version }}.tar.gz
-    sha256: ca3e027f078438318bd4143a102aebc2d51358f537b5d52bbc574fe49a6a901e
+  # The mirror's tag archive differs from the Launchpad release tarball only in
+  # line endings (CRLF converted to LF), the missing .github directory, and
+  # the mirror's README.md
+  - url: https://github.com/hep-packaging-coordination/mg5amcnlo-release-mirror/archive/refs/tags/${{ version }}.tar.gz
+    sha256: cba6941b4dcdf70cea419fab204da5caf2c97024b11cdfeb7e59b7da2fd8b85a
     target_directory: source
     patches:
       # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/12
@@ -22,23 +25,21 @@ source:
       - link-libcxx-for-mcatnlo-on-macos.patch
       - link-cxx-runtime-when-ldflags-is-set.patch
       # Reweighting compiles matrix elements with f2py, whose default
-      # numpy.distutils backend on Python 3.11 fails with setuptools >=60.
-      # The meson backend needs the include paths that MG5aMC v3.5.8 adds.
-      - backport-f2py-include-paths.patch
+      # numpy.distutils backend on Python 3.11 fails with setuptools >=60
       - use-f2py-meson-backend.patch
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 10
+  number: 0
   skip: match(python, "<3.7") or match(python, ">3.11") or win
   script:
     # Remove unnecessary files
-    - rm -r source/.github
     - rm -r source/tests
     - rm source/.bzrignore
     - rm source/.gitignore
     - rm source/code-notes
     - rm source/README
+    - rm source/README.md
     - rm source/UpdateNotes.txt
     # FIXME: Remove prebuilt binary added in tarball
     - rm source/vendor/DiscreteSampler/check
