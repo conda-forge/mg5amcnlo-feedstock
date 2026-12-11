@@ -1,0 +1,46 @@
+From c7f8749c5637f8e82aa82387b3ed9b05dbe31a1c Mon Sep 17 00:00:00 2001
+From: Matthew Feickert <matthew.feickert@cern.ch>
+Date: Thu, 10 Dec 2026 16:46:56 -0700
+Subject: [PATCH] FIX: Link the C++ runtime when LDFLAGS is set
+
+* The LO and NLO make_opts templates add the C++ standard library
+  ($(STDLIB), '-lstdc++' or '-lc++' on macOS) to LDFLAGS only when LDFLAGS
+  is not already defined. The conda compiler activation scripts always set
+  LDFLAGS, so executables that link the C++ Ninja library, such as the
+  'check' program of a standalone MadLoop output, fail to link with
+  undefined references to the C++ standard library.
+* Also append $(STDLIB) when LDFLAGS is already defined.
+---
+ Template/LO/Source/.make_opts     | 2 ++
+ Template/NLO/Source/make_opts.inc | 2 ++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/Template/LO/Source/.make_opts b/Template/LO/Source/.make_opts
+index de38642..39e2590 100644
+--- a/Template/LO/Source/.make_opts
++++ b/Template/LO/Source/.make_opts
+@@ -62,6 +62,8 @@ endif
+ UNAME := $(shell uname -s)
+ ifeq ($(origin LDFLAGS), undefined)
+ LDFLAGS=$(STDLIB) $(MACFLAG)
++else
++LDFLAGS+= $(STDLIB)
+ endif
+ 
+ # Options: dynamic, lhapdf
+diff --git a/Template/NLO/Source/make_opts.inc b/Template/NLO/Source/make_opts.inc
+index 4556ca4..32e9043 100644
+--- a/Template/NLO/Source/make_opts.inc
++++ b/Template/NLO/Source/make_opts.inc
+@@ -53,6 +53,8 @@ endif
+ UNAME := $(shell uname -s)
+ ifeq ($(origin LDFLAGS), undefined)
+      LDFLAGS=$(STDLIB) $(MACFLAG)
++else
++     LDFLAGS+= $(STDLIB)
+ endif
+ # Options: dynamic, lhapdf
+ 
+-- 
+2.56.1
+

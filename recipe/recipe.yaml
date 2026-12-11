@@ -16,10 +16,15 @@ source:
       # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/12
       - remove-cuttools-compiler-requirement.patch
       - add-libtirpc-to-nlo-extralibs-for-xdr.patch
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/15
+      - serialize-libgammaupc-after-libpdf.patch
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/3
+      - link-libcxx-for-mcatnlo-on-macos.patch
+      - link-cxx-runtime-when-ldflags-is-set.patch
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 7
+  number: 8
   skip: match(python, "<3.7") or match(python, ">3.11") or win
   script:
     # Remove unnecessary files
@@ -85,29 +90,27 @@ build:
     - ln -s $PREFIX/lib/libavh_olo.a $PREFIX/MG5_aMC/HEPTools/lib/
     - for file in $PREFIX/include/oneloop/*; do ln -s "$file" $PREFIX/MG5_aMC/HEPTools/oneloop/; ln -s "$file" $PREFIX/MG5_aMC/HEPTools/include/; done
 
-    - if: (linux and (x86_64 or ppc64le))
-      then:
-        ## Ninja
-        - mkdir -p $PREFIX/MG5_aMC/HEPTools/bin
-        - mkdir -p $PREFIX/MG5_aMC/HEPTools/ninja/lib
-        - mkdir -p $PREFIX/MG5_aMC/HEPTools/ninja/include
-        - mkdir -p $PREFIX/MG5_aMC/HEPTools/ninja/bin
-        - echo -e "\n# Symlinking Ninja"
-        ### Ninja libs
-        - ln -s $PREFIX/lib/libninja.a $PREFIX/MG5_aMC/HEPTools/ninja/lib/
-        - ln -s $PREFIX/lib/libninja.a $PREFIX/MG5_aMC/HEPTools/lib/
-        ### Ninja includes
-        - ln -s $PREFIX/include/mninja.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
-        - ln -s $PREFIX/include/ninjago_module.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
-        - ln -s $PREFIX/include/ninjavholo.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
-        - ln -s $PREFIX/include/ninja $PREFIX/MG5_aMC/HEPTools/ninja/include/ninja
-        - ln -s $PREFIX/include/quadninja $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja
-        - for file in $PREFIX/MG5_aMC/HEPTools/ninja/include/*.mod; do ln -s "$file" $PREFIX/MG5_aMC/HEPTools/include/; done
-        - ln -s $PREFIX/MG5_aMC/HEPTools/ninja/include/ninja $PREFIX/MG5_aMC/HEPTools/include/ninja
-        - ln -s $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja $PREFIX/MG5_aMC/HEPTools/include/quadninja
-        ### Ninja bins
-        - ln -s $PREFIX/bin/ninja-config $PREFIX/MG5_aMC/HEPTools/ninja/bin/
-        - ln -s $PREFIX/bin/ninja-config $PREFIX/MG5_aMC/HEPTools/bin/
+    ## Ninja
+    - mkdir -p $PREFIX/MG5_aMC/HEPTools/bin
+    - mkdir -p $PREFIX/MG5_aMC/HEPTools/ninja/lib
+    - mkdir -p $PREFIX/MG5_aMC/HEPTools/ninja/include
+    - mkdir -p $PREFIX/MG5_aMC/HEPTools/ninja/bin
+    - echo -e "\n# Symlinking Ninja"
+    ### Ninja libs
+    - ln -s $PREFIX/lib/libninja.a $PREFIX/MG5_aMC/HEPTools/ninja/lib/
+    - ln -s $PREFIX/lib/libninja.a $PREFIX/MG5_aMC/HEPTools/lib/
+    ### Ninja includes
+    - ln -s $PREFIX/include/mninja.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
+    - ln -s $PREFIX/include/ninjago_module.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
+    - ln -s $PREFIX/include/ninjavholo.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
+    - ln -s $PREFIX/include/ninja $PREFIX/MG5_aMC/HEPTools/ninja/include/ninja
+    - ln -s $PREFIX/include/quadninja $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja
+    - for file in $PREFIX/MG5_aMC/HEPTools/ninja/include/*.mod; do ln -s "$file" $PREFIX/MG5_aMC/HEPTools/include/; done
+    - ln -s $PREFIX/MG5_aMC/HEPTools/ninja/include/ninja $PREFIX/MG5_aMC/HEPTools/include/ninja
+    - ln -s $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja $PREFIX/MG5_aMC/HEPTools/include/quadninja
+    ### Ninja bins
+    - ln -s $PREFIX/bin/ninja-config $PREFIX/MG5_aMC/HEPTools/ninja/bin/
+    - ln -s $PREFIX/bin/ninja-config $PREFIX/MG5_aMC/HEPTools/bin/
 
     ## Collier
     - mkdir -p $PREFIX/MG5_aMC/HEPTools/collier/include
@@ -127,9 +130,6 @@ build:
     - sed -i "s|REPLACE_WITH_BASENAME_CXX|$(basename ${CXX_FOR_BUILD//$BUILD/$HOST})|g" mg5_configuration.txt
     # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/13
     - sed -i "s|# automatic_html_opening = True|automatic_html_opening = False|g" mg5_configuration.txt
-    # Ninja settings in mg5_configuration.txt
-    - if: (linux and (x86_64 or ppc64le))
-      then: sed -i '/ninja =/s/^# //g' mg5_configuration.txt
     - mv mg5_configuration.txt $PREFIX/MG5_aMC/input/mg5_configuration.txt
 
     # Setup links
@@ -185,8 +185,9 @@ requirements:
     - iregi-static 1.1.0.*
     - qcdloop-fortran-static
     # HEPTools
-    - if: linux and (x86_64 or ppc64le)
-      then: ninja-hep-ph-static 1.1.*
+    # mg5amcnlo v3.5.7 works with ninja-hep-ph v1.1 and v1.2
+    # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/10
+    - ninja-hep-ph-static 1.*
     - collier-static
     - hepmc2
     - hepmc3
@@ -194,6 +195,10 @@ requirements:
     # mg5amcnlo is a code generator and so requires a build system at runtime
     - cxx-compiler
     - fortran-compiler
+    # The vendored CutTools is compiled at build time, and mg5_aMC refuses to
+    # use it with a different gfortran version. Fortran module files of the
+    # packaged loop libraries also can't be read by an older gfortran.
+    - gfortran_${{ target_platform }} ${{ fortran_compiler_version }}.*
     - make
     - tar
     - wget  # for import_model_from_db in models/import_ufo.py
@@ -217,15 +222,11 @@ requirements:
     - qcdloop-fortran-static
     - libtirpc  # Needed for XDR library symbols used by StdHEP for NLO
     # HEPTools
-    # ninja-hep-ph uses libquadmath and so does not support macOS or aarch64
-    # mg5amcnlo v3.5.7 requires ninja-hep-ph v1.1.0 and will fail to compile
-    # for ninja-hep-ph v1.2.0
-    - if: linux and (x86_64 or ppc64le)
-      then: ninja-hep-ph-static 1.1.*
+    # mg5amcnlo v3.5.7 works with ninja-hep-ph v1.1 and v1.2
+    # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/10
+    - ninja-hep-ph-static 1.*
     - collier-static
-    # c.f. https://github.com/conda-forge/mg5amcnlo-pythia8-interface-feedstock/issues/2
-    - if: not (osx and x86_64)
-      then: mg5amcnlo-pythia8-interface
+    - mg5amcnlo-pythia8-interface
     - hepmc2
     - hepmc3
     - ghostscript
@@ -261,12 +262,21 @@ tests:
         - MG5_aMC/vendor/StdHEP/lib/libstdhep.a
         - MG5_aMC/vendor/StdHEP/lib/libstdhepC.a
         - MG5_aMC/vendor/StdHEP/lib/libFmcfio.a
+
+        - MG5_aMC/HEPTools/lib/libninja.a
+        - MG5_aMC/HEPTools/lib/libcollier.a
       bin:
         - mg5_aMC
   - files:
       recipe:
         - tutorial.mg5
+        - tutorial_pythia8.mg5
         - tutorial_amc-at-nlo.mg5
+        - standalone_loop.mg5
+    requirements:
+      run:
+        # Use the same grep on all platforms instead of the system one
+        - grep
     script:
       - echo -e "\n# Checking mg5_configuration.txt"
       - cat $PREFIX/MG5_aMC/input/mg5_configuration.txt
@@ -276,7 +286,6 @@ tests:
       - echo "exit" | mg5_aMC
 
       # Download NNPDF23_lo_as_0130_qed in advance to avoid long output in CI logs
-      # Somehow downloading in advance causes a compilation error on x86 Linux only in CI
       - lhapdf install NNPDF23_lo_as_0130_qed &> download_log.txt
 
       - echo -e "\n# Running tutorial.mg5"
@@ -284,15 +293,44 @@ tests:
       - ls -lhtra
       # c.f. https://github.com/mg5amcnlo/mg5amcnlo/issues/194
       - test ! -f ME5_debug
+      # mg5_aMC exits with status 0 even if the run fails, so check that
+      # the events were written
+      - test -s MY_FIRST_MG5_RUN/Events/run_01/unweighted_events.lhe.gz
 
-      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/3
-      - if: (build_platform == target_platform) and not (osx and x86_64)
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/7
+      - echo -e "\n# Running tutorial_pythia8.mg5"
+      - mg5_aMC ./tutorial_pythia8.mg5
+      - test ! -f ME5_debug
+      # mg5_aMC exits with status 0 even if the shower fails, so check that
+      # the Pythia8 shower wrote its output
+      - test -s MY_FIRST_PYTHIA8_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
+
+      # Check that a standalone MadLoop output, which links the C++ Ninja
+      # library, compiles, and that its virtual for e+ e- > u u~ matches the
+      # analytic finite part C_F (pi^2 - 8) in units of Born * alpha_s / 2pi
+      - echo -e "\n# Running standalone_loop.mg5"
+      - mg5_aMC ./standalone_loop.mg5
+      - make -C MY_STANDALONE_LOOP/SubProcesses/P0_epem_uux check
+      - (cd MY_STANDALONE_LOOP/SubProcesses/P0_epem_uux && ./check) > standalone_loop_log.txt
+      - cat standalone_loop_log.txt
+      - grep -q "Ninja - version" standalone_loop_log.txt
+      - python -c "import math; fin = float(next(line.split()[1] for line in open('MY_STANDALONE_LOOP/SubProcesses/P0_epem_uux/result.dat') if line.startswith('FIN'))); expected = 4 / 3 * (math.pi**2 - 8); assert math.isclose(fin, expected, rel_tol=1e-8), (fin, expected)"
+
+      # Check NLO event generation, which needs the packaged loop reduction
+      # tools, and the HERWIG6 shower of the NLO events
+      - if: build_platform == target_platform
         then:
           - lhapdf install NNPDF23_nlo_as_0119_qed &> download_log.txt
           - echo -e "\n# Running tutorial_amc-at-nlo.mg5"
-          - mg5_aMC ./tutorial_amc-at-nlo.mg5
+          - mg5_aMC ./tutorial_amc-at-nlo.mg5 2>&1 | tee nlo_log.txt
           - ls -lhtra
           - test ! -f ME5_debug
+          - test -s MY_FIRST_AMCATNLO_RUN/Events/run_01/events.lhe.gz
+          - test -s MY_FIRST_AMCATNLO_RUN/Events/run_01/events_HERWIG6_0.hep.gz
+          # Check that the packaged loop reduction tools are found rather
+          # than offered for installation. Use 'if' as 'set -e' ignores the
+          # status of a command negated with '!'.
+          - if grep -q "Which one do you want to install" nlo_log.txt; then exit 1; fi
 
 about:
   summary: MadGraph5_aMC@NLO

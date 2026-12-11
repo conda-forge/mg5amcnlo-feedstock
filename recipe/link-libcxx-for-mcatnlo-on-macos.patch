@@ -1,0 +1,78 @@
+From fab64c8474a882594d9c869731f0c2e91b626210 Mon Sep 17 00:00:00 2001
+From: Matthew Feickert <matthew.feickert@cern.ch>
+Date: Thu, 10 Dec 2026 13:05:17 -0700
+Subject: [PATCH] FIX: Link libc++ instead of libstdc++ for MCatNLO on macOS
+
+* The HERWIG6, PYTHIA6PT, and PYTHIA6Q MCatNLO scripts add '-lstdc++' to
+  the link line when linking LHAPDF dynamically. macOS has no libstdc++,
+  as its C++ standard library is LLVM's libc++, so linking the shower
+  executable fails with:
+    ld: library not found for -lstdc++
+* Link libc++ on macOS and keep libstdc++ on other platforms.
+   - c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/3
+---
+ .../NLO/MCatNLO/Scripts/MCatNLO_MadFKS_HERWIG6.Script     | 8 +++++++-
+ .../NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6PT.Script   | 8 +++++++-
+ .../NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6Q.Script    | 8 +++++++-
+ 3 files changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_HERWIG6.Script b/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_HERWIG6.Script
+index 2378d16..473ba5d 100755
+--- a/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_HERWIG6.Script
++++ b/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_HERWIG6.Script
+@@ -182,7 +182,13 @@ MC) if [ $UsedPdfLib = "PDFLIB" ]
+        then
+          LIBSLHA="$LIBSLHA""$LHALIBPATH""/lib/libLHAPDF.a"
+        else
+-         LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lstdc++"
++         # macOS has no libstdc++, LLVM's libc++ is the C++ standard library
++         if [ "$(uname)" = "Darwin" ]
++         then
++           LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lc++"
++         else
++           LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lstdc++"
++         fi
+          LIBSMAKEP="$LIBSMAKEP"" -L$LHALIBPATH""/lib/"
+          if [ "$LD_LIBRARY_PATH" = "" ]
+          then
+diff --git a/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6PT.Script b/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6PT.Script
+index 69e3d44..d238d55 100755
+--- a/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6PT.Script
++++ b/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6PT.Script
+@@ -182,7 +182,13 @@ MC) if [ $UsedPdfLib = "PDFLIB" ]
+        then
+          LIBSLHA="$LIBSLHA""$LHALIBPATH""/lib/libLHAPDF.a"
+        else
+-         LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lstdc++"
++         # macOS has no libstdc++, LLVM's libc++ is the C++ standard library
++         if [ "$(uname)" = "Darwin" ]
++         then
++           LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lc++"
++         else
++           LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lstdc++"
++         fi
+          LIBSMAKEP="$LIBSMAKEP"" -L$LHALIBPATH""/lib/"
+          if [ "$LD_LIBRARY_PATH" = "" ]
+          then
+diff --git a/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6Q.Script b/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6Q.Script
+index 76a6267..b90ce38 100755
+--- a/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6Q.Script
++++ b/Template/NLO/MCatNLO/Scripts/MCatNLO_MadFKS_PYTHIA6Q.Script
+@@ -182,7 +182,13 @@ MC) if [ $UsedPdfLib = "PDFLIB" ]
+        then
+          LIBSLHA="$LIBSLHA""$LHALIBPATH""/lib/libLHAPDF.a"
+        else
+-         LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lstdc++"
++         # macOS has no libstdc++, LLVM's libc++ is the C++ standard library
++         if [ "$(uname)" = "Darwin" ]
++         then
++           LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lc++"
++         else
++           LIBSMAKE="$LIBSMAKE"" -lLHAPDF -lstdc++"
++         fi
+          LIBSMAKEP="$LIBSMAKEP"" -L$LHALIBPATH""/lib/"
+          if [ "$LD_LIBRARY_PATH" = "" ]
+          then
+-- 
+2.56.1
+
