@@ -161,9 +161,19 @@ build:
     - ln -s $PREFIX/MG5_aMC/proc_card.dat $PREFIX/share/mg5_aMC/proc_card.dat
 
     # Generate initial files
-    # conda-build intentionally compiles .pyc files, so keep those.
-    # c.f. https://docs.conda.io/projects/conda-build/en/stable/resources/define-metadata.html#skip-compiling-some-py-files-into-pyc-files
     - echo "exit" | mg5_aMC
+    # Pickled models contain the build prefix, and replacing it at install
+    # time corrupts them. MG5aMC writes them again when they are needed.
+    - find $PREFIX/MG5_aMC/models -name "*.pkl" -delete
+    # mg5_aMC runs 'python -O', which writes optimized byte code for MG5aMC and
+    # for the modules of other packages that it imports (Python's standard
+    # library, six). Remove all of it: the byte code of MG5aMC records the
+    # modification times of its sources in the source archive, which don't
+    # match the installed files, so Python writes it again on the first run.
+    # This doesn't affect the byte code that rattler-build compiles for the
+    # package afterwards.
+    - find $PREFIX/lib/python* -name "*.opt-1.pyc" -exec rm {} +
+    - find $PREFIX/MG5_aMC -name __pycache__ -type d -prune -exec rm -r {} +
 
 requirements:
   build:
@@ -294,6 +304,8 @@ tests:
         not_exists:
           - etc/conda/activate.d/*
           - etc/conda/deactivate.d/*
+          # Pickled models contain the build prefix (see the build script)
+          - MG5_aMC/models/**/*.pkl
   - files:
       recipe:
         - tutorial.mg5
