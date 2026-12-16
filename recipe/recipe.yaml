@@ -47,9 +47,8 @@ source:
       - backport-pole-check-hang-fix.patch
 
 build:
-  # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 11
-  skip: match(python, "<3.7") or match(python, ">3.11") or win
+  number: 12
+  skip: win
   always_copy_files:
     # MG5aMC rewrites this file in place if the compilers differ from those in
     # it. If it was linked from the package cache, that would also change the
