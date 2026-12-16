@@ -26,11 +26,35 @@ source:
       # The meson backend needs the include paths that MG5aMC v3.5.8 adds.
       - backport-f2py-include-paths.patch
       - use-f2py-meson-backend.patch
+      # The makefile rules for the f2py modules of loop matrix elements, used
+      # to reweight NLO events in NLO mode, don't work with the meson backend.
+      # Remove for MG5aMC v3.5.13+, v3.6.7+, or v3.7.0+, which build the
+      # module in a different way.
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/28
+      - build-loop-matrix-elements-with-f2py-meson-backend.patch
+      # Needed as long as MG5aMC's Pythia8 drivers for MC@NLO don't define
+      # NOPLUGIN themselves (not in MG5aMC v3.8.1)
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      - define-noplugin-in-mcatnlo-pythia8-drivers.patch
+      # Needed as long as MG5aMC's Fortran templates use legacy extensions and
+      # don't set the flag themselves (not in MG5aMC v3.8.1). Also exports
+      # FFLAGS for f2py, so that no activation script has to set the flag.
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/11
+      - compile-with-std-legacy.patch
+      # Backport of upstream commit fbf7cb1a7a13ef8711186097d5cfca41bc315ba8,
+      # which is in MG5aMC v3.6.0 and later but not in v3.5. Remove for v3.6.0+.
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      - backport-pole-check-hang-fix.patch
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 10
+  number: 11
   skip: match(python, "<3.7") or match(python, ">3.11") or win
+  always_copy_files:
+    # MG5aMC rewrites this file in place if the compilers differ from those in
+    # it. If it was linked from the package cache, that would also change the
+    # cache and all other environments linked from it.
+    - MG5_aMC/Template/LO/Source/make_opts
   script:
     # Remove unnecessary files
     - rm -r source/.github
@@ -76,13 +100,16 @@ build:
     # Compile the vendored StdHEP
     # TODO: Package this (https://github.com/conda-forge/staged-recipes/pull/29118)
     - cd $PREFIX/MG5_aMC/vendor/StdHEP
-    # Patch makefile to ensure conda-forge FFLAGS and CFLAGS are used
+    # Patch makefile to ensure conda-forge FFLAGS and CFLAGS are used, and
+    # restore it afterwards as the flags contain paths of the build machine
+    - cp makefile makefile.orig
     - sed -i "s|FFLAGS += -std=legacy|FFLAGS += -std=legacy -ffixed-line-length-none $FFLAGS|g" makefile
     - sed -i "s|CFLAGS += -Wno-implicit-function-declaration|CFLAGS += -Wno-implicit-function-declaration $CFLAGS|g" makefile
     - echo -e "\n# Compiling StdHEP"
     # c.f. https://github.com/mg5amcnlo/mg5amcnlo/blob/3d6799de1bcabee5173e8a3711f657a5cd5940cf/Template/NLO/Source/makefile#L84
     - make all FC=$FC F77=$FC CC=$CC --jobs=$CPU_COUNT
     - make clean
+    - mv makefile.orig makefile
     - cd -
 
     # Symlink libraries to HEPTools/ directory tree as mg5amcnlo looks there
@@ -109,10 +136,10 @@ build:
     - ln -s $PREFIX/include/ninjago_module.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
     - ln -s $PREFIX/include/ninjavholo.mod $PREFIX/MG5_aMC/HEPTools/ninja/include/
     - ln -s $PREFIX/include/ninja $PREFIX/MG5_aMC/HEPTools/ninja/include/ninja
-    - ln -s $PREFIX/include/quadninja $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja
     - for file in $PREFIX/MG5_aMC/HEPTools/ninja/include/*.mod; do ln -s "$file" $PREFIX/MG5_aMC/HEPTools/include/; done
     - ln -s $PREFIX/MG5_aMC/HEPTools/ninja/include/ninja $PREFIX/MG5_aMC/HEPTools/include/ninja
-    - ln -s $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja $PREFIX/MG5_aMC/HEPTools/include/quadninja
+    # ninja-hep-ph only has quadruple precision support on linux-64
+    - if [ -d $PREFIX/include/quadninja ]; then ln -s $PREFIX/include/quadninja $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja; ln -s $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja $PREFIX/MG5_aMC/HEPTools/include/quadninja; fi
     ### Ninja bins
     - ln -s $PREFIX/bin/ninja-config $PREFIX/MG5_aMC/HEPTools/ninja/bin/
     - ln -s $PREFIX/bin/ninja-config $PREFIX/MG5_aMC/HEPTools/bin/
@@ -139,29 +166,27 @@ build:
 
     # Setup links
     - mkdir -p $PREFIX/bin
-    - ln -s $PREFIX/MG5_aMC/bin/mg5_aMC $PREFIX/bin/mg5_aMC
+    # Use a wrapper script instead of a symlink, so that mg5_aMC runs with the
+    # Python of this environment (see the comments in the wrapper script)
+    - sed "s|@PREFIX@|${PREFIX}|g" $RECIPE_DIR/mg5_aMC_wrapper.sh > $PREFIX/bin/mg5_aMC
+    - chmod +x $PREFIX/bin/mg5_aMC
     - mkdir -p $PREFIX/share/mg5_aMC
     - ln -s $PREFIX/MG5_aMC/proc_card.dat $PREFIX/share/mg5_aMC/proc_card.dat
 
-    # Copy activate and deactivate scripts
-    # The scripts are executed in lexicographical order, so use zzz- to ensure
-    # last to manipulate FFLAGS (lowercase letters have highest value)
-    - mkdir -p $PREFIX/etc/conda/activate.d
-    - cp "${RECIPE_DIR}/activate.sh" "${PREFIX}/etc/conda/activate.d/zzz-${PKG_NAME}-activate.sh"
-    - cp "${RECIPE_DIR}/activate.csh" "${PREFIX}/etc/conda/activate.d/zzz-${PKG_NAME}-activate.csh"
-    - cp "${RECIPE_DIR}/activate.fish" "${PREFIX}/etc/conda/activate.d/zzz-${PKG_NAME}-activate.fish"
-
-    - mkdir -p $PREFIX/etc/conda/deactivate.d
-    - cp "${RECIPE_DIR}/deactivate.sh" "${PREFIX}/etc/conda/deactivate.d/zzz-${PKG_NAME}-deactivate.sh"
-    - cp "${RECIPE_DIR}/deactivate.csh" "${PREFIX}/etc/conda/deactivate.d/zzz-${PKG_NAME}-deactivate.csh"
-    - cp "${RECIPE_DIR}/deactivate.fish" "${PREFIX}/etc/conda/deactivate.d/zzz-${PKG_NAME}-deactivate.fish"
-    - ls -lhtra $PREFIX/etc/conda/activate.d/
-    - ls -lhtra $PREFIX/etc/conda/deactivate.d/
-
     # Generate initial files
-    # conda-build intentionally compiles .pyc files, so keep those.
-    # c.f. https://docs.conda.io/projects/conda-build/en/stable/resources/define-metadata.html#skip-compiling-some-py-files-into-pyc-files
     - echo "exit" | mg5_aMC
+    # Pickled models contain the build prefix, and replacing it at install
+    # time corrupts them. MG5aMC writes them again when they are needed.
+    - find $PREFIX/MG5_aMC/models -name "*.pkl" -delete
+    # mg5_aMC runs 'python -O', which writes optimized byte code for MG5aMC and
+    # for the modules of other packages that it imports (Python's standard
+    # library, six). Remove all of it: the byte code of MG5aMC records the
+    # modification times of its sources in the source archive, which don't
+    # match the installed files, so Python writes it again on the first run.
+    # This doesn't affect the byte code that rattler-build compiles for the
+    # package afterwards.
+    - find $PREFIX/lib/python* -name "*.opt-1.pyc" -exec rm {} +
+    - find $PREFIX/MG5_aMC -name __pycache__ -type d -prune -exec rm -r {} +
 
 requirements:
   build:
@@ -193,7 +218,8 @@ requirements:
     # mg5amcnlo v3.5.7 works with ninja-hep-ph v1.1 and v1.2
     # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/10
     - ninja-hep-ph-static 1.*
-    - collier-static
+    # Build 0 is not position independent (see the run requirements)
+    - collier-static >=1.2.10[build_number=">=1"]
     - hepmc2
     - hepmc3
   run:
@@ -203,7 +229,9 @@ requirements:
     # The vendored CutTools is compiled at build time, and mg5_aMC refuses to
     # use it with a different gfortran version. Fortran module files of the
     # packaged loop libraries also can't be read by an older gfortran.
-    - gfortran_${{ target_platform }} ${{ fortran_compiler_version }}.*
+    # Pin the compiler itself and not gfortran_${{ target_platform }}, which
+    # only adds activation scripts, as MG5aMC has to work without activation.
+    - gfortran ${{ fortran_compiler_version }}.*
     - make
     # MG5aMC's makefile templates call ar and ranlib by their bare names, but
     # the compilers only provide target-prefixed ones. binutils provides the
@@ -218,7 +246,10 @@ requirements:
     - perl
     - python
     - six
-    - numpy
+    # The rule for the f2py module of loop matrix elements passes object
+    # files to f2py, which the meson backend supports from numpy 2.4.0 on
+    # c.f. https://github.com/numpy/numpy/pull/29572
+    - numpy >=2.4
     # f2py's meson backend, used to compile matrix elements for reweighting,
     # needs meson and the ninja build tool (not ninja-hep-ph)
     - meson
@@ -241,7 +272,12 @@ requirements:
     # mg5amcnlo v3.5.7 works with ninja-hep-ph v1.1 and v1.2
     # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/10
     - ninja-hep-ph-static 1.*
-    - collier-static
+    # Build 0 of collier-static 1.2.10 is not position independent, which breaks
+    # linking the f2py module for NLO mode reweighting. Require build 1 or later
+    # so updating mg5amcnlo also replaces an installed build 0.
+    # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/28
+    # c.f. https://github.com/conda-forge/collier-feedstock/pull/10
+    - collier-static >=1.2.10[build_number=">=1"]
     - mg5amcnlo-pythia8-interface
     - hepmc2
     - hepmc3
@@ -283,19 +319,38 @@ tests:
         - MG5_aMC/HEPTools/lib/libcollier.a
       bin:
         - mg5_aMC
+  # MG5aMC has to work without activation, as when mg5_aMC is called by its
+  # path, so the package must not depend on activation scripts of its own
+  - package_contents:
+      files:
+        not_exists:
+          - etc/conda/activate.d/*
+          - etc/conda/deactivate.d/*
+          # Pickled models contain the build prefix (see the build script)
+          - MG5_aMC/models/**/*.pkl
   - files:
       recipe:
         - tutorial.mg5
         - tutorial_pythia8.mg5
         - tutorial_amc-at-nlo.mg5
+        - tutorial_amc-at-nlo_pythia8.mg5
         - standalone_loop.mg5
         - tutorial_reweight.mg5
         - reweight_card.dat
+        - tutorial_reweight_nlo.mg5
+        - reweight_card_nlo.dat
+        - check_nlo_reweight.py
+        - check_make_opts.py
     requirements:
       run:
         # Use the same grep on all platforms instead of the system one
         - grep
     script:
+      # Run mg5_aMC without activation and without the environment on PATH,
+      # as when it is called by its path from a script. Read stdin from
+      # /dev/null, so that no step waits at a prompt.
+      - mg5_aMC_without_activation() { env -i HOME="$HOME" PATH=/usr/bin:/bin "$PREFIX/bin/mg5_aMC" "$@" < /dev/null; }
+
       # The CI machines have ar and ranlib of their own (binutils on Linux,
       # Xcode on macOS), so check that the ones MG5aMC's makefiles call by
       # their bare names come from the environment
@@ -304,9 +359,18 @@ tests:
       - echo -e "\n# Checking mg5_configuration.txt"
       - cat $PREFIX/MG5_aMC/input/mg5_configuration.txt
 
+      # The headers don't exist on all platforms, so check that the links to
+      # them are either not there or not broken
+      - for link in $PREFIX/MG5_aMC/HEPTools/include/quadninja $PREFIX/MG5_aMC/HEPTools/ninja/include/quadninja; do test ! -L $link || test -e $link; done
+
       - mg5_aMC --help
 
       - echo "exit" | mg5_aMC
+
+      # MG5aMC writes into make_opts in place, so check that the file is
+      # marked as not to be linked from the package cache, and that it isn't
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      - python check_make_opts.py
 
       # Download NNPDF23_lo_as_0130_qed in advance to avoid long output in CI logs
       - lhapdf install NNPDF23_lo_as_0130_qed &> download_log.txt
@@ -320,22 +384,38 @@ tests:
       # the events were written
       - test -s MY_FIRST_MG5_RUN/Events/run_01/unweighted_events.lhe.gz
 
+      # Check that a run with a Pythia8 shower works without activation and
+      # without the environment on PATH, as when mg5_aMC is called by its path
+      # from a script. This needs the right Python, build tools, Fortran
+      # flags, and Pythia8 data to be found without any help from the caller's
+      # environment.
       # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/7
-      - echo -e "\n# Running tutorial_pythia8.mg5"
-      - mg5_aMC ./tutorial_pythia8.mg5
+      - echo -e "\n# Running tutorial_pythia8.mg5 without activation"
+      - mg5_aMC_without_activation ./tutorial_pythia8.mg5
       - test ! -f ME5_debug
       # mg5_aMC exits with status 0 even if the shower fails, so check that
       # the Pythia8 shower wrote its output
       - test -s MY_FIRST_PYTHIA8_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
 
       # Check that reweighting, which compiles the matrix elements with f2py,
-      # writes a weight for the new mass to every event. Read stdin from
-      # /dev/null, as the reweight step otherwise waits at a prompt to edit
-      # the param_card.
-      - echo -e "\n# Running tutorial_reweight.mg5"
-      - mg5_aMC ./tutorial_reweight.mg5 < /dev/null
+      # writes a weight for the new mass to every event, also without
+      # activation. Read stdin from /dev/null, as the reweight step otherwise
+      # waits at a prompt to edit the param_card.
+      - echo -e "\n# Running tutorial_reweight.mg5 without activation"
+      - mg5_aMC_without_activation ./tutorial_reweight.mg5
       - test ! -f ME5_debug
       - test "$(gzip -dc MY_FIRST_REWEIGHT_RUN/Events/run_01/unweighted_events.lhe.gz | grep -c "<wgt id='mz92'>")" -eq 500
+
+      # Check the same with Fortran flags set in the environment, as when a
+      # compiler package with activation scripts is installed as well. MG5aMC
+      # then doesn't use its own default flags, and has to add -std=legacy to
+      # the ones that are set.
+      - echo -e "\n# Running tutorial_reweight.mg5 with FFLAGS set"
+      - mkdir with_fflags
+      - cp tutorial_reweight.mg5 reweight_card.dat with_fflags/
+      - (cd with_fflags && FFLAGS="-O2 -fPIC" mg5_aMC ./tutorial_reweight.mg5 < /dev/null)
+      - test ! -f with_fflags/ME5_debug
+      - test "$(gzip -dc with_fflags/MY_FIRST_REWEIGHT_RUN/Events/run_01/unweighted_events.lhe.gz | grep -c "<wgt id='mz92'>")" -eq 500
 
       # Check that a standalone MadLoop output, which links the C++ Ninja
       # library, compiles, and that its virtual for e+ e- > u u~ matches the
@@ -363,6 +443,34 @@ tests:
           # than offered for installation. Use 'if' as 'set -e' ignores the
           # status of a command negated with '!'.
           - if grep -q "Which one do you want to install" nlo_log.txt; then exit 1; fi
+
+          # Check that the Pythia8 driver for MC@NLO compiles and showers the
+          # events. NLO events are generated for a specific shower, so this
+          # can't reuse the events showered with HERWIG6 above. Run it without
+          # activation and without the environment on PATH, so that compiling
+          # C++ and Fortran is tested without anything that compiler activation
+          # or the CI environment would set (on macOS for example SDKROOT).
+          - echo -e "\n# Running tutorial_amc-at-nlo_pythia8.mg5 without activation"
+          - mg5_aMC_without_activation ./tutorial_amc-at-nlo_pythia8.mg5
+          - test ! -f ME5_debug
+          - test -s MY_FIRST_AMCATNLO_PYTHIA8_RUN/Events/run_01/events_PYTHIA8_0.hepmc.gz
+
+      # Check that reweighting NLO events in NLO mode, which compiles the
+      # loop matrix elements with f2py and links the loop reduction libraries
+      # into the Python module, writes a weight for the new mass to every
+      # event, and that the weights differ from the central ones and give a
+      # plausible cross section (see check_nlo_reweight.py). The virtuals of
+      # this process have more than one subprocess directory, each with an
+      # f2py_wrapper.f of its own. Not run on osx-64, where it doubles the
+      # time of the CI job; the build of the module on macOS is tested on
+      # osx-arm64.
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/28
+      - if: build_platform == target_platform and target_platform != "osx-64"
+        then:
+          - echo -e "\n# Running tutorial_reweight_nlo.mg5 without activation"
+          - mg5_aMC_without_activation ./tutorial_reweight_nlo.mg5
+          - test ! -f ME5_debug
+          - python check_nlo_reweight.py MY_FIRST_NLO_REWEIGHT_RUN/Events/run_01/events.lhe.gz
 
 about:
   summary: MadGraph5_aMC@NLO
