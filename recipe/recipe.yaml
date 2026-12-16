@@ -45,11 +45,25 @@ source:
       # which is in MG5aMC v3.6.0 and later but not in v3.5. Remove for v3.6.0+.
       # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
       - backport-pole-check-hang-fix.patch
+      # Remove 'return' in a 'finally' block, a SyntaxWarning on Python 3.14+
+      # (PEP 765). Backport of upstream commit c97ae7a2d1, which is in
+      # MG5aMC v3.5.16 and v3.7.2, so remove this patch from those versions on.
+      # c.f. https://github.com/mg5amcnlo/mg5amcnlo/commit/c97ae7a2d193f9ad965a79061bd531c6e5085301
+      - backport-avoid-syntaxwarning.patch
+      # Without it, standalone_cpp output compiles with g++ from PATH, which on
+      # macOS is /usr/bin/g++, instead of the configured cpp_compiler. MG5aMC
+      # v3.6.2+ sets CXX in these makefiles itself, so remove for v3.6.2+.
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      - compile-standalone-cpp-with-configured-compiler.patch
+      # Needed as long as MG5aMC sets -mmacosx-version-min=10.8 in make_opts
+      # (still in MG5aMC v3.8.1), which is older than the deployment target of
+      # the linked libraries and makes ld warn for each of them
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      - do-not-set-macos-deployment-target.patch
 
 build:
-  # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 11
-  skip: match(python, "<3.7") or match(python, ">3.11") or win
+  number: 12
+  skip: win
   always_copy_files:
     # MG5aMC rewrites this file in place if the compilers differ from those in
     # it. If it was linked from the package cache, that would also change the
@@ -335,6 +349,7 @@ tests:
         - tutorial_amc-at-nlo.mg5
         - tutorial_amc-at-nlo_pythia8.mg5
         - standalone_loop.mg5
+        - standalone_cpp.mg5
         - tutorial_reweight.mg5
         - reweight_card.dat
         - tutorial_reweight_nlo.mg5
@@ -397,6 +412,11 @@ tests:
       # the Pythia8 shower wrote its output
       - test -s MY_FIRST_PYTHIA8_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
 
+      # Check that no macOS deployment target is set in make_opts (MACFLAG),
+      # which would be added to the flags for compiling and linking
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      - if grep -H "mmacosx-version-min" MY_FIRST_MG5_RUN/Source/make_opts MY_FIRST_PYTHIA8_RUN/Source/make_opts; then exit 1; fi
+
       # Check that reweighting, which compiles the matrix elements with f2py,
       # writes a weight for the new mass to every event, also without
       # activation. Read stdin from /dev/null, as the reweight step otherwise
@@ -428,6 +448,32 @@ tests:
       - grep -q "Ninja - version" standalone_loop_log.txt
       - python -c "import math; fin = float(next(line.split()[1] for line in open('MY_STANDALONE_LOOP/SubProcesses/P0_epem_uux/result.dat') if line.startswith('FIN'))); expected = 4 / 3 * (math.pi**2 - 8); assert math.isclose(fin, expected, rel_tol=1e-8), (fin, expected)"
 
+      # Check that standalone_cpp output compiles with the configured
+      # cpp_compiler, which is the environment's, and not with g++ from PATH
+      # (/usr/bin/g++ on macOS), also when make is run later in the process
+      # directory without the environment on PATH, and that CXX set by the
+      # caller in the environment or on the command line is still used
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      - echo -e "\n# Running standalone_cpp.mg5 without activation"
+      - mg5_aMC_without_activation ./standalone_cpp.mg5
+      - test -s MY_STANDALONE_CPP/lib/libmodel_sm.a
+      - cpp_compiler="$(sed -n 's/^cpp_compiler = //p' $PREFIX/MG5_aMC/input/mg5_configuration.txt)"
+      - test -x "$cpp_compiler"
+      - cd MY_STANDALONE_CPP/SubProcesses/P1_Sigma_sm_epem_mupmum
+      - env -i HOME="$HOME" PATH=/usr/bin:/bin "$PREFIX/bin/make" > make_log.txt 2>&1 || { cat make_log.txt; exit 1; }
+      - cat make_log.txt
+      - grep -q "^$cpp_compiler .*-o check " make_log.txt
+      - env -i HOME="$HOME" PATH=/usr/bin:/bin ./check > check_log.txt
+      - cat check_log.txt
+      - grep -q "Matrix element = " check_log.txt
+      # -W rebuilds as if CPPProcess.cc was changed, and -n only prints the
+      # commands
+      - env -i HOME="$HOME" PATH=/usr/bin:/bin CXX=cxx-from-environment "$PREFIX/bin/make" -n -W CPPProcess.cc > make_env_log.txt
+      - grep -q "^cxx-from-environment " make_env_log.txt
+      - env -i HOME="$HOME" PATH=/usr/bin:/bin "$PREFIX/bin/make" -n -W CPPProcess.cc CXX=cxx-from-command-line > make_cli_log.txt
+      - grep -q "^cxx-from-command-line " make_cli_log.txt
+      - cd -
+
       # Check NLO event generation, which needs the packaged loop reduction
       # tools, and the HERWIG6 shower of the NLO events
       - if: build_platform == target_platform
@@ -443,6 +489,7 @@ tests:
           # than offered for installation. Use 'if' as 'set -e' ignores the
           # status of a command negated with '!'.
           - if grep -q "Which one do you want to install" nlo_log.txt; then exit 1; fi
+          - if grep -H "mmacosx-version-min" MY_FIRST_AMCATNLO_RUN/Source/make_opts; then exit 1; fi
 
           # Check that the Pythia8 driver for MC@NLO compiles and showers the
           # events. NLO events are generated for a specific shower, so this
