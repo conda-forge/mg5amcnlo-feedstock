@@ -48,7 +48,7 @@ source:
 
 build:
   # FIXME: mg5amcnlo doesn't support Python 3.12 yet
-  number: 11
+  number: 12
   skip: match(python, "<3.7") or match(python, ">3.11") or win
   always_copy_files:
     # MG5aMC rewrites this file in place if the compilers differ from those in
