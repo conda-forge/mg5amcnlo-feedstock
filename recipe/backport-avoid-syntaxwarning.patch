@@ -1,0 +1,44 @@
+From c97ae7a2d193f9ad965a79061bd531c6e5085301 Mon Sep 17 00:00:00 2001
+From: Olivier Mattelaer <olivier.mattelaer@uclouvain.be>
+Date: Thu, 25 Jun 2026 16:31:58 +0200
+Subject: [PATCH] avoid syntaxwarning
+
+---
+ aloha/template_files/wavefunctions.py | 9 ++++-----
+ madgraph/various/misc.py              | 3 ++-
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/aloha/template_files/wavefunctions.py b/aloha/template_files/wavefunctions.py
+index 805d5a8dab..5f86b7933e 100755
+--- a/aloha/template_files/wavefunctions.py
++++ b/aloha/template_files/wavefunctions.py
+@@ -217,11 +217,10 @@ def sign(x,y):
+             y = y.real
+         else:
+             raise
+-    finally:
+-        if (y < 0.):
+-            return -abs(x) 
+-        else:
+-            return abs(x) 
++    if (y < 0.):
++        return -abs(x) 
++    else:
++        return abs(x) 
+ 
+ def sxxxxx(p,nss):
+     """initialize a scalar wavefunction"""
+diff --git a/madgraph/various/misc.py b/madgraph/various/misc.py
+index 21b943c920..480b67b4cd 100755
+--- a/madgraph/various/misc.py
++++ b/madgraph/various/misc.py
+@@ -809,7 +809,8 @@ def stdchannel_redirected(stdchannel, dest_filename):
+             logger.debug('no stdout/stderr redirection due to debug level')
+             yield
+         finally:
+-            return
++            pass
++        return
+         
+         
+ def get_open_fds():

@@ -1,0 +1,17 @@
+set crash_on_error True
+
+generate p p > z, z > e+ e- @0
+add process p p > z j, z > e+ e- @1
+
+output MY_FIRST_MLM_RUN
+
+launch MY_FIRST_MLM_RUN
+  # Use PYTHIA8 for the shower/hadronization
+  shower=Pythia8
+  # Generate 500 events
+  set nevents 500
+  # Set random seed
+  set iseed 0
+  # Use MLM matching
+  set ickkw 1
+  set xqcut 20
