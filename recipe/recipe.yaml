@@ -346,6 +346,7 @@ tests:
       recipe:
         - tutorial.mg5
         - tutorial_pythia8.mg5
+        - tutorial_mlm_pythia8.mg5
         - tutorial_amc-at-nlo.mg5
         - tutorial_amc-at-nlo_pythia8.mg5
         - standalone_loop.mg5
@@ -411,6 +412,18 @@ tests:
       # mg5_aMC exits with status 0 even if the shower fails, so check that
       # the Pythia8 shower wrote its output
       - test -s MY_FIRST_PYTHIA8_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
+
+      # Check that MLM merging with Pythia8 works. It uses a Pythia8 user hook
+      # that the unmatched run above doesn't, which crashed with Pythia 8.318
+      # before it was fixed in the pythia8 package.
+      # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+      # c.f. https://github.com/conda-forge/pythia8-feedstock/pull/81
+      - echo -e "\n# Running tutorial_mlm_pythia8.mg5 without activation"
+      - mg5_aMC_without_activation ./tutorial_mlm_pythia8.mg5
+      - test ! -f ME5_debug
+      - test -s MY_FIRST_MLM_RUN/Events/run_01/tag_1_pythia8_events.hepmc.gz
+      # Only written if the events were merged
+      - test -s MY_FIRST_MLM_RUN/Events/run_01/tag_1_merged_xsecs.txt
 
       # Check that no macOS deployment target is set in make_opts (MACFLAG),
       # which would be added to the flags for compiling and linking
