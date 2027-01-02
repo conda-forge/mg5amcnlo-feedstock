@@ -538,6 +538,30 @@ tests:
           - test ! -f ME5_debug
           - python check_nlo_reweight.py MY_FIRST_NLO_REWEIGHT_RUN/Events/run_01/events.lhe.gz
 
+  # Check NLO runs with the eMELA electron PDFs. This is a separate test, so
+  # that the tests above run without the grids. List emela-grids directly, as
+  # mg5amcnlo[extras=[emela]] requires rattler-build's --v3 option, which
+  # conda-forge does not use.
+  # c.f. https://github.com/conda-forge/mg5amcnlo-feedstock/issues/26
+  - if: build_platform == target_platform
+    then:
+      files:
+        recipe:
+          - tutorial_emela.mg5
+      requirements:
+        run:
+          - emela-grids
+      script:
+        - echo -e "\n# Running tutorial_emela.mg5"
+        # Run with a clean environment, as rattler-build sets the variant variable
+        # lhapdf in the tests. MG5aMC's makefiles use a variable of that name,
+        # and would compile the code for LHAPDF's proton PDFs instead.
+        - env -i HOME="$HOME" PATH=/usr/bin:/bin "$PREFIX/bin/mg5_aMC" ./tutorial_emela.mg5 < /dev/null
+        - test ! -f ME5_debug
+        - cat MY_FIRST_EMELA_RUN/Events/run_01/summary.txt
+        # The cross section with MG5aMC's built-in electron PDFs is 0.616 pb
+        - python -c "import math; xsec = next(float(line.split()[3]) for line in open('MY_FIRST_EMELA_RUN/Events/run_01/summary.txt') if 'Total cross section' in line); assert math.isclose(xsec, 0.616, rel_tol=0.03), xsec"
+
 about:
   summary: MadGraph5_aMC@NLO
   description: |

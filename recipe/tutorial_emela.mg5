@@ -1,0 +1,22 @@
+set crash_on_error True
+
+generate e+ e- > t t~ [QCD]
+
+output MY_FIRST_EMELA_RUN
+
+launch MY_FIRST_EMELA_RUN
+  fixed_order=ON
+  done
+  # Beam 1 is the positron. With the signs swapped the cross section is zero.
+  set lpp1 -3
+  set lpp2 3
+  set ebeam1 250
+  set ebeam2 250
+  # NLL_DELTA_ALGMU, in the Gmu scheme as the default model
+  set pdlabel emela
+  set lhaid 137009
+  # The test compares the cross section within 3%
+  set req_acc_fo 0.01
+  # Set random seed
+  set iseed 0
+  done
