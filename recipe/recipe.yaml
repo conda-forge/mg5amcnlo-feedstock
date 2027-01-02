@@ -297,6 +297,12 @@ requirements:
     - hepmc3
     - ghostscript
     - gnuplot
+  extras:
+    # The grids are only needed for NLO runs with lepton beams and
+    # 'pdlabel emela', and take about 300 MB, so only install them on request
+    # (mg5amcnlo[extras=[emela]])
+    emela:
+      - emela-grids
 
 tests:
   - package_contents:
