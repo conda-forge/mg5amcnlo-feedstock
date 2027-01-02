@@ -193,6 +193,18 @@ mamba repoquery depends mg5amcnlo --channel conda-forge
 </details>
 
 
+Optional Dependencies
+---------------------
+
+`mg5amcnlo-feedstock` defines the following [CEP-44] optional
+dependency groups:
+
+| Install | Optional Dependencies |
+| --- | --- |
+| `mg5amcnlo[extras=emela]` | `emela-grids` |
+
+[CEP-44]: https://github.com/conda/ceps/blob/main/cep-0044.md
+
 
 About conda-forge
 =================
