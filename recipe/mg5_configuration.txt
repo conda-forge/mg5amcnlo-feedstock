@@ -179,6 +179,14 @@ fastjet = REPLACE_WITH_PREFIX/bin/fastjet-config
 
 #! eMELA-config
 #!  If None: try to find one available on the system
+#!  Used for NLO runs with lepton beams and 'set pdlabel emela'. They also need
+#!  the eMELA grids, which are in the optional conda-forge package emela-grids
+#!  (about 300 MB installed). In the run_card:
+#!   - The sign of lpp has to match the beam: for 'e+ e- > ...' use
+#!     'set lpp1 -3' and 'set lpp2 3'. Otherwise the cross section is zero.
+#!   - Set lhaid to one of the sets in share/eMELA/pdfsets.index. At NLO its
+#!     renormalization scheme has to match the model: for the default model (Gmu
+#!     scheme) use an ALGMU set, for example 'set lhaid 137009'.
 eMELA = REPLACE_WITH_PREFIX/bin/eMELA-config
 
 #! MCatNLO-utilities
